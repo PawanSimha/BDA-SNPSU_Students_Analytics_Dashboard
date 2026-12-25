@@ -18,6 +18,8 @@ import seaborn as sns
 from pyspark.sql import SparkSession
 
 # Use env vars set by the app
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_OUTDIR = os.path.join(BASE_DIR, 'static', 'images', 'spark')
 MONGO_URI = os.environ.get('MONGO_URI', 'mongodb://localhost:27017/bigdata')
 DB_NAME = os.environ.get('MONGO_DB_NAME', 'bigdata')
 COLLECTION_NAME = os.environ.get('MONGO_COLLECTION', 'students')
@@ -311,7 +313,7 @@ def generate_from_pandas(outdir):
     generate_all_charts(df_pd, outdir, suffix='_fast')
 
 
-def main(outdir='static/images/spark', use_fast=False):
+def main(outdir=DEFAULT_OUTDIR, use_fast=False):
     """Main entry. If use_fast=True, skip Spark and read MongoDB with pymongo."""
     os.makedirs(outdir, exist_ok=True)
 
@@ -340,7 +342,7 @@ if __name__ == '__main__':
         description='Generate analytics charts using PySpark and MongoDB'
     )
     parser.add_argument(
-        '--outdir', default='static/images/spark',
+        '--outdir', default=DEFAULT_OUTDIR,
         help='Output directory for generated charts'
     )
     parser.add_argument(

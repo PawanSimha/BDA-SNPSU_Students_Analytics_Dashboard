@@ -5,13 +5,20 @@ import io
 import json
 import re
 import sys
+from pathlib import Path
 from urllib.parse import quote
 
 from openpyxl import load_workbook
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from app import ADMIN_PASSWORD, ADMIN_USERNAME, app
 from database import (
+    DB_NAME,
     delete_student,
+    get_client,
     get_collection,
     get_departments,
     get_student,
@@ -121,6 +128,54 @@ def main():
     token = csrf_from(dashboard_html)
     check('Overview of student academic performance' in dashboard_html,
           'dashboard renders the new page hierarchy')
+
+    print('\nPublic landing, feedback and client logging')
+    visitor = app.test_client()
+    landing_response = visitor.get('/')
+    landing_html = landing_response.data.decode()
+    check(landing_response.status_code == 200,
+          'anonymous visitors see the public landing page')
+    check('Every student signal' in landing_html and 'lp-dept-explorer' in landing_html,
+          'landing page renders hero and interactive department explorer')
+    check('lp-gallery' in landing_html and 'lp-feedback-shell' in landing_html,
+          'landing page includes chart gallery and feedback sections')
+    check('fonts.googleapis.com' in landing_html and 'Material+Symbols+Rounded' in landing_html,
+          'landing page loads Google Fonts and Material Symbols')
+    landing_depts = json_block(landing_html, 'departments-data')
+    landing_data = json_block(landing_html, 'landing-data')
+    check(len(landing_depts) == len(get_departments()) and
+          all('eligible_rate' in row for row in landing_depts),
+          'landing department explorer is driven by live database aggregates')
+    check(bool(landing_data.get('semesters', {}).get('cgpa')) and landing_data.get('hasData'),
+          'landing chart payload contains live semester data')
+
+    landing_token = csrf_from(landing_html)
+    no_csrf_feedback = visitor.post('/api/feedback', json={'rating': 'helpful'})
+    check(no_csrf_feedback.status_code == 400,
+          'landing feedback POST requires a CSRF token')
+    invalid_feedback = visitor.post(
+        '/api/feedback', json={'rating': 'not-a-choice'},
+        headers={'X-CSRF-Token': landing_token}
+    )
+    check(invalid_feedback.status_code == 400,
+          'landing feedback rejects unknown ratings')
+    marker = 'AUTOTEST landing feedback probe'
+    valid_feedback = visitor.post(
+        '/api/feedback',
+        json={'rating': 'helpful', 'comment': marker, 'page': '/'},
+        headers={'X-CSRF-Token': landing_token}
+    )
+    feedback_body = valid_feedback.get_json()
+    check(valid_feedback.status_code == 200 and feedback_body.get('ok') and
+          feedback_body.get('persisted'),
+          'valid landing feedback is accepted and persisted')
+    get_client()[DB_NAME]['feedback'].delete_many({'comment': marker})
+    client_log_response = app.test_client().post(
+        '/api/client-log',
+        json={'level': 'info', 'kind': 'autotest', 'message': 'probe', 'page': '/'}
+    )
+    check(client_log_response.status_code == 204,
+          'browser client-log endpoint accepts events without a session')
 
     print('\nData accuracy')
     stats_response = client.get('/api/stats')
@@ -260,7 +315,7 @@ def main():
     check(bool(raw_rows) and all(key in raw_rows[0] for key in ('student_id', '_id', 'email')),
           'raw JSON payload comes from the stored documents')
     check('••••••••' in data_html, 'contact values are masked by default')
-    check('About this data' in data_html and 'students data.xlsx' in data_html,
+    check('About this data' in data_html and 'students_data.xlsx' in data_html,
           'Data Explorer explains real versus demonstration fields')
     check('ordered by import order (MCA first)' in data_html,
           'Data Explorer labels the curated default order')

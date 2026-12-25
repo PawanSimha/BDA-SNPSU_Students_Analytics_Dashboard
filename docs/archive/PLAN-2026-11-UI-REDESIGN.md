@@ -1,4 +1,5 @@
-> **Historical planning document.** The current implementation, routes, design tokens, and run instructions are documented in `README.md`.
+> **Archived planning document (November 2026).** This records an earlier design iteration and is kept for
+> history only. Current design, routes and run instructions are in `README.md` and `docs/ARCHITECTURE.md`.
 
 # Big Data Analytics - 3rd Sem Project: UI Redesign Complete
 

@@ -1,4 +1,6 @@
-"""Rebuild the ``students`` collection from ``students data.xlsx``.
+"""Rebuild the ``students`` collection from ``data/students_data.xlsx``.
+
+Run from anywhere with ``python scripts/import_students.py``.
 
 Only three facts in the workbook are real: department (derived from the USN
 prefix), student name, and the USN/SRN itself. The remaining fields are filled
@@ -16,13 +18,19 @@ The script is idempotent: it replaces the collection contents in one pass.
 import hashlib
 import random
 import re
+import sys
 from collections import OrderedDict
+from pathlib import Path
 
 from openpyxl import load_workbook
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from database import get_collection, normalize_name
 
-WORKBOOK = 'students data.xlsx'
+WORKBOOK = PROJECT_ROOT / 'data' / 'students_data.xlsx'
 SKIP_SHEETS = frozenset(('Absentees Sat', 'Long Absentees'))
 USN_PATTERN = re.compile(r'^[0-9A-Z]{8,}$')
 

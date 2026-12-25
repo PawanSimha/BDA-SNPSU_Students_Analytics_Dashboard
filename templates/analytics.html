@@ -250,6 +250,6 @@
 
 {% block scripts %}
 <script id="snpsu-analytics-data" type="application/json">{{ chart_data|tojson }}</script>
-<script src="{{ url_for('static', filename='js/plotly.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/plotly.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
 {% endblock %}

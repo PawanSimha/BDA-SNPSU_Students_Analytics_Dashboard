@@ -5,25 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="SNPSU administrative sign-in.">
-    <title>Sign in · SNPSU</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563EB'/%3E%3Ctext x='32' y='44' font-family='Segoe UI,Arial' font-size='30' font-weight='700' fill='white' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
+    <title>Sign in · SNPSU Student Analytics</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+    <link rel="alternate icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..800&amp;family=Inter:wght@400..700&amp;family=JetBrains+Mono:wght@400..700&amp;display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&amp;display=block">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body class="auth-page">
+<a class="skip-link" href="#signin-title">Skip to sign in</a>
 <main class="auth-shell">
     <section class="auth-aside" aria-label="About SNPSU">
-        <div class="auth-brand">
-            <span class="brand-mark" aria-hidden="true">S</span>
-            <span>
-                <span class="brand-name">SNPSU</span>
-                <span class="brand-sub">Student Analytics</span>
-            </span>
+        <div class="auth-aside-top">
+            <a class="auth-logo-link" href="{{ url_for('index') }}" aria-label="Back to the SNPSU overview">
+                <img class="auth-logo"
+                     src="{{ url_for('static', filename='images/footer-logo.webp') }}"
+                     alt="Sapthagiri NPS University"
+                     width="1777" height="435">
+            </a>
+            <p class="auth-eyebrow"><span class="material-symbols-rounded" aria-hidden="true">shield_person</span> Administrative console</p>
         </div>
 
         <div class="auth-statement">
-            <p class="auth-eyebrow">Administrative console</p>
             <h1>Clear insight into every student record.</h1>
             <p class="auth-copy">Attendance, eligibility and academic performance — derived directly from the college record store.</p>
+            <ul class="auth-points">
+                <li><span class="material-symbols-rounded" aria-hidden="true">monitoring</span> Live performance analytics</li>
+                <li><span class="material-symbols-rounded" aria-hidden="true">event_available</span> Attendance &amp; eligibility signals</li>
+                <li><span class="material-symbols-rounded" aria-hidden="true">auto_graph</span> Batch Spark chart generation</li>
+            </ul>
         </div>
 
         <div class="auth-meta">
@@ -34,6 +46,7 @@
 
     <section class="auth-panel" aria-labelledby="signin-title">
         <div class="auth-card">
+            <span class="auth-card-icon material-symbols-rounded" aria-hidden="true">lock_open</span>
             <p class="auth-eyebrow">Welcome back</p>
             <h2 id="signin-title" class="auth-title">Sign in to continue</h2>
             <p class="auth-subtitle">Use your administrative account to open the analytics workspace.</p>
@@ -62,19 +75,36 @@
 
                 <div class="field">
                     <label for="username">Username</label>
-                    <input class="input" id="username" name="username" type="text"
-                           value="{{ entered_username }}" autocomplete="username"
-                           spellcheck="false" required autofocus>
+                    <div class="auth-input-wrap">
+                        <span class="material-symbols-rounded auth-input-icon" aria-hidden="true">person</span>
+                        <input class="input" id="username" name="username" type="text"
+                               value="{{ entered_username }}" autocomplete="username"
+                               placeholder="Enter your username" spellcheck="false" required autofocus>
+                    </div>
                 </div>
 
                 <div class="field">
                     <label for="password">Password</label>
-                    <input class="input" id="password" name="password" type="password"
-                           autocomplete="current-password" required>
+                    <div class="auth-input-wrap">
+                        <span class="material-symbols-rounded auth-input-icon" aria-hidden="true">key</span>
+                        <input class="input" id="password" name="password" type="password"
+                               autocomplete="current-password" placeholder="Enter your password" required>
+                        <button class="auth-eye" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">
+                            <span class="material-symbols-rounded" aria-hidden="true">visibility</span>
+                        </button>
+                    </div>
                 </div>
 
-                <button class="btn btn-primary auth-submit" type="submit">Sign in</button>
+                <button class="btn btn-primary auth-submit" type="submit">
+                    <span>Sign in</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+                </button>
             </form>
+
+            <a class="auth-back" href="{{ url_for('index') }}">
+                <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
+                Back to overview
+            </a>
 
             <p class="auth-footnote">Access is limited to the SNPSU academic office administrator.</p>
         </div>

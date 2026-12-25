@@ -6,16 +6,20 @@ used in the interface.
 """
 
 import io
+import logging
 import os
 import re
 import secrets
 import subprocess
 import threading
+import uuid
 from datetime import datetime
+from logging.handlers import RotatingFileHandler
 from math import isnan
 from time import monotonic
 
 import pandas as pd
+from pymongo.errors import PyMongoError
 from flask import (
     Flask,
     abort,
@@ -45,10 +49,59 @@ from database import (
     init_database,
     insert_student,
     normalize_name,
+    save_feedback,
     student_id_exists,
     update_student
 )
 from spark_graphs import main as run_spark_graphs
+
+# ---------------------------------------------------------------------------
+# Logging: everything goes to console and rotating files under logs/
+# ---------------------------------------------------------------------------
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+LOG_DIR = os.environ.get('LOG_DIR', os.path.join(BASE_DIR, 'logs'))
+os.makedirs(LOG_DIR, exist_ok=True)
+LOG_FORMAT = '%(asctime)s | %(levelname)-8s | %(name)s | %(message)s'
+LOG_DATE_FORMAT = '%Y-%m-%d %H:%M:%S'
+
+
+def _file_handler(path, level):
+    handler = RotatingFileHandler(
+        path, maxBytes=2 * 1024 * 1024, backupCount=5, encoding='utf-8', delay=True
+    )
+    handler.setLevel(level)
+    handler.setFormatter(logging.Formatter(LOG_FORMAT, LOG_DATE_FORMAT))
+    handler._snpsu_log = True
+    return handler
+
+
+def configure_logging():
+    """Attach rotating file handlers once and return the access/client loggers."""
+    root = logging.getLogger()
+    if not any(getattr(h, '_snpsu_log', False) for h in root.handlers):
+        root.setLevel(logging.INFO)
+        console = logging.StreamHandler()
+        console.setLevel(logging.INFO)
+        console.setFormatter(logging.Formatter(LOG_FORMAT, LOG_DATE_FORMAT))
+        console._snpsu_log = True
+        root.addHandler(console)
+        root.addHandler(_file_handler(os.path.join(LOG_DIR, 'app.log'), logging.INFO))
+        root.addHandler(_file_handler(os.path.join(LOG_DIR, 'error.log'), logging.ERROR))
+        for logger_name, filename, level in (
+            ('snpsu.access', 'access.log', logging.DEBUG),
+            ('snpsu.client', 'client.log', logging.INFO),
+        ):
+            dedicated = logging.getLogger(logger_name)
+            dedicated.setLevel(level)
+            dedicated.propagate = True
+            if not any(getattr(h, '_snpsu_log', False) for h in dedicated.handlers):
+                dedicated.addHandler(_file_handler(os.path.join(LOG_DIR, filename), level))
+        logging.captureWarnings(True)
+
+    return logging.getLogger('snpsu.access'), logging.getLogger('snpsu.client')
+
+
+access_logger, client_logger = configure_logging()
 
 # Spark subprocess configuration
 SPARK_PACKAGE = os.environ.get(
@@ -56,7 +109,7 @@ SPARK_PACKAGE = os.environ.get(
     'org.mongodb.spark:mongo-spark-connector_2.12:3.0.1'
 )
 USE_SPARK_SUBMIT = os.environ.get('USE_SPARK_SUBMIT', '1') in ('1', 'true', 'True')
-LOG_FILE = os.environ.get('SPARK_LOG_FILE', os.path.join('logs', 'spark_runs.log'))
+LOG_FILE = os.environ.get('SPARK_LOG_FILE', os.path.join(LOG_DIR, 'spark_runs.log'))
 os.makedirs(os.path.dirname(LOG_FILE) or '.', exist_ok=True)
 
 # Project-defined analytical rules (documented in the UI on Settings).
@@ -96,25 +149,45 @@ DATA_SORT_FIELDS = tuple(field['key'] for field in RAW_FIELDS if field['key'] !=
 DATA_SORT_OPTIONS = DATA_SORT_FIELDS + (CURATED_SORT,)
 
 app = Flask(__name__)
+app.logger.handlers.clear()
+app.logger.propagate = True
 app.secret_key = os.environ.get(
     'SECRET_KEY',
     'dev-only-snpsu-key-change-me'
 )
 app.config['JSON_SORT_KEYS'] = False
+app.logger.info(
+    'SNPSU application starting (pid=%s, base_dir=%s, log_dir=%s)',
+    os.getpid(), BASE_DIR, LOG_DIR
+)
 
 try:
     init_database()
+    app.logger.info(
+        'MongoDB initialization succeeded (database=%s, collection=%s)',
+        DB_NAME, COLLECTION_NAME
+    )
 except Exception:
-    # Allow the application to start and surface a clear 500 page if MongoDB is
+    # Allow the application to start and surface a clear 503 page if MongoDB is
     # unavailable, rather than crashing at import time.
     app.logger.exception('Database initialization failed; check MongoDB connectivity')
+    app.logger.warning('Continuing in limited mode without MongoDB')
 
 
 # ---------------------------------------------------------------------------
 # Access control: single-admin session gate and CSRF
 # ---------------------------------------------------------------------------
 
-PUBLIC_ENDPOINTS = frozenset(('login', 'static'))
+PUBLIC_ENDPOINTS = frozenset((
+    'login', 'static', 'index', 'submit_feedback', 'client_log'
+))
+
+
+def current_actor():
+    """Return the signed-in username, or ``anonymous`` for public requests."""
+    if session.get(AUTH_SESSION_KEY):
+        return session.get('username') or 'admin'
+    return 'anonymous'
 
 
 def safe_next(target):
@@ -124,6 +197,53 @@ def safe_next(target):
     if target.startswith('/') and not target.startswith('//') and '\\' not in target:
         return target
     return url_for('dashboard')
+
+
+@app.before_request
+def begin_request_trace():
+    """Attach a correlation ID and timer to every request for logging."""
+    g.request_start = monotonic()
+    g.request_id = uuid.uuid4().hex[:12]
+
+
+@app.after_request
+def log_request(response):
+    """Write one structured access-log line for every request."""
+    started = getattr(g, 'request_start', None)
+    duration_ms = (monotonic() - started) * 1000 if started else -1.0
+    request_id = getattr(g, 'request_id', '-')
+    response.headers.setdefault('X-Request-ID', request_id)
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    status = response.status_code
+    if request.endpoint == 'static' and status < 400:
+        level = logging.DEBUG
+    elif status >= 500:
+        level = logging.ERROR
+    elif status >= 400:
+        level = logging.WARNING
+    else:
+        level = logging.INFO
+    access_logger.log(
+        level,
+        'rid=%s ip=%s user=%s "%s %s" -> %s %.1fms bytes=%s referer=%s ua="%s"',
+        request_id, request.remote_addr or '-', current_actor(),
+        request.method, request.full_path.rstrip('?') or request.path,
+        status, duration_ms, response.calculate_content_length() or 0,
+        request.referrer or '-',
+        (request.user_agent.string or '-')[:180]
+    )
+    return response
+
+
+@app.teardown_request
+def log_request_exception(error):
+    if error is not None:
+        app.logger.error(
+            'Unhandled exception during request rid=%s path=%s: %s',
+            getattr(g, 'request_id', '-'), request.path, error,
+            exc_info=error
+        )
 
 
 @app.before_request
@@ -155,6 +275,10 @@ def prepare_request():
 def verify_csrf():
     if request.method not in ('POST', 'PUT', 'PATCH', 'DELETE'):
         return
+    if request.endpoint == 'client_log':
+        # Browser error reports must always be accepted, even before the page's
+        # CSRF token is available. The endpoint only writes a bounded log line.
+        return
 
     expected = session.get('csrf_token')
     supplied = (
@@ -165,7 +289,10 @@ def verify_csrf():
     if not expected or not supplied or not secrets.compare_digest(
         str(expected), str(supplied)
     ):
-        app.logger.warning('Rejected %s %s: invalid CSRF token', request.method, request.path)
+        app.logger.warning(
+            'Rejected %s %s from ip=%s: invalid CSRF token',
+            request.method, request.path, request.remote_addr
+        )
         abort(400)
 
 
@@ -791,6 +918,9 @@ def login():
 
         if attempts >= MAX_LOGIN_ATTEMPTS:
             error = 'Too many sign-in attempts. Please wait a moment and try again.'
+            app.logger.warning(
+                'Sign-in temporarily locked after %s attempts ip=%s', attempts, request.remote_addr
+            )
         else:
             username = str(request.form.get('username', ''))
             password = str(request.form.get('password', ''))
@@ -804,12 +934,18 @@ def login():
                 session['csrf_token'] = secrets.token_hex(32)
                 session[AUTH_SESSION_KEY] = True
                 session['username'] = ADMIN_USERNAME
+                app.logger.info(
+                    'Sign-in succeeded user=%s ip=%s', ADMIN_USERNAME, request.remote_addr
+                )
                 flash('Welcome back. You are signed in.', 'success')
                 return redirect(safe_next(request.form.get('next') or next_path))
 
             session[LOGIN_ATTEMPTS_KEY] = attempts + 1
             session[LOGIN_WINDOW_KEY] = window_start or now
-            app.logger.warning('Rejected a sign-in attempt with invalid credentials')
+            app.logger.warning(
+                'Sign-in failed user=%r ip=%s attempt=%s',
+                username[:80], request.remote_addr, attempts + 1
+            )
             error = 'The username or password is incorrect.'
 
     return render_template(
@@ -822,14 +958,190 @@ def login():
 
 @app.route('/logout', methods=['POST'])
 def logout():
+    app.logger.info('Sign-out user=%s ip=%s', current_actor(), request.remote_addr)
     session.clear()
     flash('You have been signed out.', 'info')
     return redirect(url_for('login'))
 
 
+LANDING_GALLERY = (
+    (
+        'Department performance',
+        'Average CGPA and cohort strength side by side for every department.',
+        'department_cgpa_fast_20261129_170649.png'
+    ),
+    (
+        'CGPA distribution',
+        'Violin plots expose the full spread of academic performance, not just the mean.',
+        'cgpa_violin_fast_20261129_170649.png'
+    ),
+    (
+        'Department x semester heatmap',
+        'Spot where performance rises or dips across semesters at a glance.',
+        'department_semester_heatmap_fast_20261129_170649.png'
+    ),
+    (
+        'Attendance vs CGPA',
+        'See how attendance patterns relate to academic outcomes across the cohort.',
+        'cgpa_attendance_scatter_fast_20261129_170649.png'
+    ),
+    (
+        'Semester trend',
+        'Track average CGPA and attendance across the four active semesters.',
+        'semester_trend_fast_20261129_170649.png'
+    ),
+    (
+        'Cohort comparison',
+        'Compare high, average and low performance cohorts department by department.',
+        'department_cohort_stacked_fast_20261129_170649.png'
+    ),
+)
+
+FEEDBACK_RATINGS = ('helpful', 'clear', 'confusing')
+
+
+def landing_gallery():
+    images = []
+    for title, caption, filename in LANDING_GALLERY:
+        path = os.path.join(app.static_folder, 'images', 'spark', filename)
+        if os.path.exists(path):
+            images.append({
+                'title': title,
+                'caption': caption,
+                'url': url_for('static', filename='images/spark/' + filename)
+            })
+    return images
+
+
 @app.route('/')
 def index():
-    return redirect(url_for('dashboard'))
+    """Public landing page for anonymous visitors; signed-in admins go straight in."""
+    if session.get(AUTH_SESSION_KEY):
+        return redirect(url_for('dashboard'))
+
+    database_available = True
+    try:
+        df = analytics_frame()
+    except Exception:
+        database_available = False
+        app.logger.exception('Landing page could not load analytics data')
+        df = normalize_frame([])
+
+    stats = build_stats(df)
+    departments = department_rows(df)
+    departments.sort(key=lambda row: row['avg_cgpa'], reverse=True)
+    for row in departments:
+        row['eligible_rate'] = (
+            round((row['eligible'] / row['students']) * 100, 1) if row['students'] else 0.0
+        )
+        row['active_rate'] = (
+            round((row['active'] / row['students']) * 100, 1) if row['students'] else 0.0
+        )
+    semester = semester_rows(df)
+    cohorts = cohort_chart_data(df)
+    status = status_chart_data(df)
+    eligibility = eligibility_chart_data(df)
+    chart_payload = {
+        'semesters': semester_chart_data(df),
+        'departments': department_chart_data(df),
+        'cohorts': cohorts,
+        'status': status,
+        'eligibility': eligibility,
+        'hasData': not df.empty,
+    }
+    app.logger.info(
+        'Landing page rendered (database_available=%s, total=%s)', database_available, stats['total']
+    )
+    return render_template(
+        'landing.html',
+        stats=stats,
+        departments=departments,
+        sem_rows=semester,
+        cohorts=cohorts,
+        status_chart=status,
+        eligibility_chart=eligibility,
+        attendance_bands=attendance_distribution_data(df),
+        cgpa_bands=cgpa_distribution_data(df),
+        chart_payload=chart_payload,
+        database_available=database_available,
+        gallery=landing_gallery(),
+        min_attendance=MIN_ATTENDANCE,
+        pass_cgpa=PASS_CGPA,
+        has_data=not df.empty,
+    )
+
+
+@app.route('/api/feedback', methods=['POST'])
+def submit_feedback():
+    """Accept anonymous landing-page feedback and log it for follow-up."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form.to_dict()
+    rating = str(payload.get('rating', '')).strip().lower()
+    comment = re.sub(r'\s+', ' ', str(payload.get('comment', ''))).strip()[:1000]
+    page = re.sub(r'\s+', ' ', str(payload.get('page', '/'))).strip()[:120]
+
+    if rating not in FEEDBACK_RATINGS:
+        app.logger.warning(
+            'Landing feedback rejected: invalid rating=%r ip=%s', rating[:40], request.remote_addr
+        )
+        return jsonify({'ok': False, 'message': 'Please choose one of the options.'}), 400
+
+    record = {
+        'rating': rating,
+        'comment': comment,
+        'page': page,
+        'created_at': datetime.now().isoformat(timespec='seconds'),
+        'user_agent': (request.user_agent.string or '')[:300]
+    }
+    persisted = False
+    try:
+        save_feedback(record)
+        persisted = True
+    except Exception:
+        app.logger.exception('Landing feedback could not be saved to MongoDB')
+
+    app.logger.info(
+        'Landing feedback received rating=%s has_comment=%s persisted=%s ip=%s',
+        rating, bool(comment), persisted, request.remote_addr
+    )
+    return jsonify({
+        'ok': True,
+        'message': 'Thank you for your feedback!',
+        'persisted': persisted
+    })
+
+
+@app.route('/api/client-log', methods=['POST'])
+def client_log():
+    """Collect browser-side errors and events into logs/client.log."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({'ok': False, 'message': 'JSON object expected.'}), 400
+
+    def clean(value, limit):
+        return re.sub(r'[\r\n\t]+', ' ', str(value if value is not None else ''))[:limit]
+
+    level = clean(payload.get('level', 'error'), 10).lower()
+    level_map = {
+        'debug': logging.DEBUG,
+        'info': logging.INFO,
+        'warn': logging.WARNING,
+        'warning': logging.WARNING,
+        'error': logging.ERROR
+    }
+    kind = clean(payload.get('kind', 'error'), 40)
+    message = clean(payload.get('message', ''), 1500)
+    source = clean(payload.get('source', ''), 300)
+    line = clean(payload.get('line', ''), 20)
+    page = clean(payload.get('page', ''), 500)
+
+    client_logger.log(
+        level_map.get(level, logging.ERROR),
+        'browser kind=%s level=%s message="%s" source=%s:%s page=%s ip=%s user=%s',
+        kind, level, message, source, line, page, request.remote_addr, current_actor()
+    )
+    return ('', 204)
 
 
 @app.route('/dashboard')
@@ -964,6 +1276,10 @@ def add_student():
     if request.method == 'POST':
         clean, errors = validate_student_form(form, departments)
         if errors:
+            app.logger.info(
+                'Add student validation failed fields=%s user=%s',
+                ','.join(sorted(errors)), current_actor()
+            )
             return render_student_form(
                 'Add student',
                 'Create a new student record using the fields below.',
@@ -975,6 +1291,10 @@ def add_student():
         try:
             insert_student(document)
         except ValueError as exc:
+            app.logger.warning(
+                'Add student rejected duplicate id=%s user=%s',
+                document.get('student_id'), current_actor()
+            )
             errors['student_id'] = str(exc)
             return render_student_form(
                 'Add student',
@@ -991,6 +1311,10 @@ def add_student():
                 url_for('add_student')
             )
 
+        app.logger.info(
+            'Student added id=%s department=%s user=%s',
+            document.get('student_id'), document.get('department'), current_actor()
+        )
         flash('Student added successfully.', 'success')
         return redirect(url_for('student_profile', student_id=document['student_id']))
 
@@ -1019,6 +1343,10 @@ def edit_student(student_id):
             form, departments, exclude_id=student_id
         )
         if errors:
+            app.logger.info(
+                'Edit student validation failed id=%s fields=%s user=%s',
+                student_id, ','.join(sorted(errors)), current_actor()
+            )
             return render_student_form(
                 'Edit student',
                 f"Update academic details for {public_student(doc)['name']}.",
@@ -1034,9 +1362,16 @@ def edit_student(student_id):
             updated = False
 
         if not updated:
+            app.logger.warning(
+                'Edit student found no matching record id=%s user=%s', student_id, current_actor()
+            )
             flash('The student record was not found. No changes were saved.', 'warning')
             return redirect(url_for('view_students'))
 
+        app.logger.info(
+            'Student updated id=%s fields=%s user=%s',
+            student_id, ','.join(sorted(clean)), current_actor()
+        )
         flash('Student updated successfully.', 'success')
         return redirect(url_for('student_profile', student_id=student_id))
 
@@ -1052,8 +1387,14 @@ def perform_delete(student_id):
     try:
         deleted = delete_student_doc(student_id)
         if deleted:
+            app.logger.info(
+                'Student deleted id=%s user=%s', student_id, current_actor()
+            )
             flash('Student deleted successfully.', 'success')
         else:
+            app.logger.warning(
+                'Delete requested for missing student id=%s user=%s', student_id, current_actor()
+            )
             flash('Student not found. No changes were made.', 'warning')
     except Exception:
         app.logger.exception('Failed to delete student %s', student_id)
@@ -1269,6 +1610,10 @@ def export_csv():
     ])
     df = export_rows(filters)
     if df.empty:
+        app.logger.info(
+            'CSV export skipped: no matching records filters=%s user=%s',
+            filters, current_actor()
+        )
         flash('No records match the current report filters.', 'warning')
         return redirect(report_link('reports', filters))
 
@@ -1276,6 +1621,10 @@ def export_csv():
     output.write(df.to_csv(index=False).encode('utf-8-sig'))
     output.seek(0)
     filename = f"college_report_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
+    app.logger.info(
+        'CSV export generated rows=%s filename=%s filters=%s user=%s',
+        len(df), filename, filters, current_actor()
+    )
     return send_file(
         output,
         mimetype='text/csv; charset=utf-8',
@@ -1291,6 +1640,10 @@ def export_excel():
     ])
     df = export_rows(filters)
     if df.empty:
+        app.logger.info(
+            'Excel export skipped: no matching records filters=%s user=%s',
+            filters, current_actor()
+        )
         flash('No records match the current report filters.', 'warning')
         return redirect(report_link('reports', filters))
 
@@ -1313,6 +1666,10 @@ def export_excel():
     output.seek(0)
 
     filename = f"college_report_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    app.logger.info(
+        'Excel export generated rows=%s filename=%s filters=%s user=%s',
+        len(df), filename, filters, current_actor()
+    )
     return send_file(
         output,
         mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -1379,6 +1736,10 @@ def spark_charts_generate():
     mode = data.get('mode') if isinstance(data, dict) else None
     mode = mode or request.form.get('mode') or 'fast'
     mode = 'spark' if str(mode).lower() in ('spark', 'full') else 'fast'
+    app.logger.info(
+        'Spark chart generation requested mode=%s use_spark_submit=%s user=%s',
+        mode, USE_SPARK_SUBMIT, current_actor()
+    )
 
     def job():
         header = (
@@ -1402,7 +1763,7 @@ def spark_charts_generate():
             cmd = [
                 'spark-submit',
                 '--packages', SPARK_PACKAGE,
-                os.path.join(os.getcwd(), 'spark_graphs.py'),
+                os.path.join(BASE_DIR, 'spark_graphs.py'),
                 '--outdir', img_dir
             ]
             append_spark_log("Running command: " + ' '.join(cmd))
@@ -1526,6 +1887,11 @@ def spark_charts_data():
 
 @app.errorhandler(400)
 def bad_request(error):
+    app.logger.warning(
+        '400 Bad Request: %s %s user=%s ip=%s description=%s',
+        request.method, request.path, current_actor(), request.remote_addr,
+        getattr(error, 'description', '')
+    )
     return render_template(
         'error.html',
         code=400,
@@ -1536,6 +1902,11 @@ def bad_request(error):
 
 @app.errorhandler(404)
 def not_found(error):
+    app.logger.warning(
+        '404 Not Found: %s %s user=%s ip=%s referer=%s',
+        request.method, request.path, current_actor(), request.remote_addr,
+        request.referrer or '-'
+    )
     return render_template(
         'error.html',
         code=404,
@@ -1544,9 +1915,42 @@ def not_found(error):
     ), 404
 
 
+@app.errorhandler(405)
+def method_not_allowed(error):
+    app.logger.warning(
+        '405 Method Not Allowed: %s %s user=%s ip=%s',
+        request.method, request.path, current_actor(), request.remote_addr
+    )
+    return render_template(
+        'error.html',
+        code=405,
+        title='Method not allowed',
+        message='That action is not supported for this address.'
+    ), 405
+
+
+@app.errorhandler(PyMongoError)
+def database_unavailable(error):
+    app.logger.exception('MongoDB request failed: %s %s', request.method, request.path)
+    return render_template(
+        'error.html',
+        code=503,
+        title='Database unavailable',
+        message=(
+            'The MongoDB database could not be reached. Run RUN_SNPSU.bat so the '
+            'launcher can start the local database, then refresh this page.'
+        )
+    ), 503
+
+
 @app.errorhandler(500)
 def internal_error(error):
-    app.logger.exception('Unhandled server error: %s', error)
+    original = getattr(error, 'original_exception', None) or error
+    app.logger.error(
+        '500 Internal Server Error: %s %s user=%s ip=%s error=%r',
+        request.method, request.path, current_actor(), request.remote_addr,
+        original, exc_info=original
+    )
     return render_template(
         'error.html',
         code=500,
@@ -1558,5 +1962,15 @@ def internal_error(error):
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', '4000'))
     debug = os.environ.get('FLASK_DEBUG', '0') in ('1', 'true', 'True')
+    app.logger.info(
+        'Starting Flask server on http://localhost:%s (debug=%s, pid=%s)',
+        port, debug, os.getpid()
+    )
     print(f'SNPSU running at http://localhost:{port}')
-    app.run(debug=debug, host='0.0.0.0', port=port)
+    try:
+        app.run(debug=debug, host='0.0.0.0', port=port)
+    except Exception:
+        app.logger.exception('Flask server stopped with an error')
+        raise
+    finally:
+        app.logger.info('Flask server stopped')

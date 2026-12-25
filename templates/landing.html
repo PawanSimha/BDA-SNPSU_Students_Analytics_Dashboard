@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#001960">
+    <meta name="description" content="SNPSU Student Performance Analytics — a live, data-driven view of student performance, attendance and eligibility across seven departments at Sapthagiri NPS University.">
+    <title>SNPSU Student Analytics · Every student signal, clear enough to act on</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+    <link rel="alternate icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..800&amp;family=Inter:wght@400..700&amp;family=JetBrains+Mono:wght@400..700&amp;display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&amp;display=block">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+    <script>document.documentElement.classList.add('js');</script>
+</head>
+<body class="lp-body" id="top">
+<a class="lp-skip" href="#main-content">Skip to main content</a>
+
+<div class="lp-progress" aria-hidden="true"><span id="lpProgress"></span></div>
+
+<!-- ============================================================
+     1. Floating navigation
+     ============================================================ -->
+<header class="lp-header" id="lpHeader">
+    <nav class="lp-nav" aria-label="Primary navigation">
+        <a class="lp-brand" href="{{ url_for('index') }}#top" aria-label="SNPSU Student Analytics home">
+            <img src="{{ url_for('static', filename='images/navbar-logo.webp') }}"
+                 alt="Sapthagiri NPS University"
+                 width="2905" height="712">
+        </a>
+
+        <button class="lp-nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="lpNavLinks" data-nav-toggle>
+            <span class="material-symbols-rounded" aria-hidden="true">menu</span>
+        </button>
+
+        <div class="lp-nav-links" id="lpNavLinks">
+            <a href="#overview">Platform</a>
+            <a href="#departments">Departments</a>
+            <a href="#pipeline">Workflow</a>
+            <a href="#support">Student support</a>
+            <a href="#transparency">Data notes</a>
+            <a href="#feedback">Feedback</a>
+            <a class="lp-btn lp-btn-primary lp-btn-sm" href="{{ url_for('login') }}">
+                Sign in
+                <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+            </a>
+        </div>
+    </nav>
+</header>
+
+<main id="main-content">
+    <!-- ============================================================
+         2. Hero
+         ============================================================ -->
+    <section class="lp-hero" aria-labelledby="hero-title">
+        <div class="lp-hero-bg" aria-hidden="true">
+            <img class="lp-hero-crest" src="{{ url_for('static', filename='images/logo.png') }}"
+                 alt="" width="1024" height="663" loading="lazy">
+            <span class="lp-orb lp-orb-a"></span>
+            <span class="lp-orb lp-orb-b"></span>
+            <span class="lp-grid-lines"></span>
+        </div>
+
+        <div class="lp-container lp-hero-grid">
+            <div class="lp-hero-copy">
+                <span class="lp-pill">
+                    <span class="lp-live-dot" aria-hidden="true"></span>
+                    Sapthagiri NPS University · Academic Office
+                </span>
+                <h1 id="hero-title">
+                    Every student signal,
+                    <span class="lp-highlight">clear enough to act on.</span>
+                </h1>
+                <p class="lp-lead">
+                    One calm workspace for the numbers that shape student success —
+                    performance, attendance and eligibility across every department,
+                    computed live from the college record store.
+                </p>
+                <div class="lp-hero-actions">
+                    <a class="lp-btn lp-btn-primary lp-btn-lg" href="{{ url_for('login') }}">
+                        Open analytics workspace
+                        <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+                    </a>
+                    <a class="lp-btn lp-btn-ghost lp-btn-lg" href="#departments">
+                        <span class="material-symbols-rounded" aria-hidden="true">monitoring</span>
+                        Explore the data
+                    </a>
+                </div>
+                <ul class="lp-assurances" aria-label="Platform assurances">
+                    <li><span class="material-symbols-rounded" aria-hidden="true">verified_user</span> Single-admin, CSRF-protected access</li>
+                    <li><span class="material-symbols-rounded" aria-hidden="true">database</span> Live MongoDB records</li>
+                    <li><span class="material-symbols-rounded" aria-hidden="true">auto_graph</span> Spark &amp; Plotly visuals</li>
+                </ul>
+            </div>
+
+            <div class="lp-hero-visual" aria-label="Live institutional performance preview">
+                <div class="lp-hero-card">
+                    <div class="lp-hero-card-top">
+                        <div class="lp-hero-card-title">
+                            <img src="{{ url_for('static', filename='images/favicon.png') }}" alt="" width="36" height="36">
+                            <span>
+                                <small>Live snapshot</small>
+                                <strong>Institution pulse</strong>
+                            </span>
+                        </div>
+                        <span class="lp-status-tag"><span class="lp-live-dot" aria-hidden="true"></span> MongoDB</span>
+                    </div>
+
+                    <div class="lp-hero-metrics">
+                        <div class="lp-hero-metric">
+                            <span class="lp-hero-metric-label">Average CGPA</span>
+                            <strong>{{ '%.2f'|format(stats.avg_cgpa) }}<small>/ 10</small></strong>
+                            <span class="lp-trend"><span class="material-symbols-rounded" aria-hidden="true">school</span> {{ stats.highest_cgpa }} highest</span>
+                        </div>
+                        <div class="lp-hero-metric">
+                            <span class="lp-hero-metric-label">Average attendance</span>
+                            <strong>{{ '%.1f'|format(stats.avg_attendance) }}<small>%</small></strong>
+                            <span class="lp-trend lp-trend-gold"><span class="material-symbols-rounded" aria-hidden="true">event_available</span> {{ stats.active_rate }}% active</span>
+                        </div>
+                    </div>
+
+                    <div class="lp-hero-chart-head">
+                        <div>
+                            <span class="lp-eyebrow">Semester view</span>
+                            <h2>Average CGPA by semester</h2>
+                        </div>
+                        <span class="lp-chip">{{ stats.total }} students</span>
+                    </div>
+                    <div class="lp-chart-wrap">
+                        <canvas id="heroChart" aria-label="Bar chart showing average CGPA by semester" role="img"></canvas>
+                        {% if not has_data %}
+                        <div class="lp-chart-empty">
+                            <span class="material-symbols-rounded" aria-hidden="true">hourglass_empty</span>
+                            Live data will appear when MongoDB is running.
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="lp-hero-card-foot">
+                        <span><span class="material-symbols-rounded" aria-hidden="true">groups</span> {{ stats.total }} records</span>
+                        <span><span class="material-symbols-rounded" aria-hidden="true">apartment</span> {{ stats.departments }} departments</span>
+                        <a href="{{ url_for('login') }}">Open workspace <span class="material-symbols-rounded" aria-hidden="true">arrow_outward</span></a>
+                    </div>
+                </div>
+
+                <div class="lp-float-card lp-float-eligibility">
+                    <div class="lp-ring" style="--p: {{ stats.eligible_rate }}" aria-hidden="true">
+                        <span>{{ stats.eligible_rate }}%</span>
+                    </div>
+                    <div>
+                        <strong>Eligible next semester</strong>
+                        <small>{{ stats.eligible }} of {{ stats.total }} students</small>
+                    </div>
+                </div>
+
+                <div class="lp-float-card lp-float-dept">
+                    <span class="lp-float-icon material-symbols-rounded" aria-hidden="true">workspace_premium</span>
+                    <div>
+                        {% if departments %}
+                        <strong>{{ departments[0].department }} leads</strong>
+                        <small>{{ '%.2f'|format(departments[0].avg_cgpa) }} avg CGPA · {{ departments[0].students }} students</small>
+                        {% else %}
+                        <strong>Department insights</strong>
+                        <small>Connect MongoDB to load analytics</small>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {% if not database_available %}
+    <div class="lp-container">
+        <div class="lp-alert" role="alert">
+            <span class="material-symbols-rounded" aria-hidden="true">warning</span>
+            <div>
+                <strong>Live database is not reachable right now.</strong>
+                The overview is still available, but metrics show zero until MongoDB is running.
+                Double-click <code>RUN_SNPSU.bat</code> in the project folder, then refresh this page.
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ============================================================
+         3. Live institutional snapshot
+         ============================================================ -->
+    <section class="lp-stats" id="stats" aria-labelledby="stats-title">
+        <div class="lp-container">
+            <div class="lp-section-head lp-section-head-row reveal">
+                <div>
+                    <span class="lp-eyebrow">Institutional snapshot</span>
+                    <h2 id="stats-title">The whole college, in six honest numbers.</h2>
+                </div>
+                <p>Computed live from the <code>students</code> collection — every card updates as records change.</p>
+            </div>
+
+            <div class="lp-stat-grid">
+                <article class="lp-stat-card reveal">
+                    <span class="lp-icon-tile"><span class="material-symbols-rounded" aria-hidden="true">groups</span></span>
+                    <span class="lp-stat-label">Students tracked</span>
+                    <strong class="lp-stat-value" data-count="{{ stats.total }}">{{ stats.total }}</strong>
+                    <span class="lp-stat-note">Across {{ stats.departments }} departments</span>
+                </article>
+                <article class="lp-stat-card reveal">
+                    <span class="lp-icon-tile lp-icon-blue"><span class="material-symbols-rounded" aria-hidden="true">how_to_reg</span></span>
+                    <span class="lp-stat-label">Active students</span>
+                    <strong class="lp-stat-value" data-count="{{ stats.active }}">{{ stats.active }}</strong>
+                    <span class="lp-stat-note">{{ stats.active_rate }}% attendance ≥ {{ min_attendance|int }}%</span>
+                </article>
+                <article class="lp-stat-card reveal">
+                    <span class="lp-icon-tile lp-icon-gold"><span class="material-symbols-rounded" aria-hidden="true">verified</span></span>
+                    <span class="lp-stat-label">Eligible next sem</span>
+                    <strong class="lp-stat-value" data-count="{{ stats.eligible }}">{{ stats.eligible }}</strong>
+                    <span class="lp-stat-note">{{ stats.eligible_rate }}% of all students</span>
+                </article>
+                <article class="lp-stat-card reveal">
+                    <span class="lp-icon-tile lp-icon-navy"><span class="material-symbols-rounded" aria-hidden="true">school</span></span>
+                    <span class="lp-stat-label">Average CGPA</span>
+                    <strong class="lp-stat-value" data-count="{{ stats.avg_cgpa }}" data-decimals="2">{{ '%.2f'|format(stats.avg_cgpa) }}</strong>
+                    <span class="lp-stat-note">Range {{ stats.lowest_cgpa }} – {{ stats.highest_cgpa }}</span>
+                </article>
+                <article class="lp-stat-card reveal">
+                    <span class="lp-icon-tile lp-icon-teal"><span class="material-symbols-rounded" aria-hidden="true">event_available</span></span>
+                    <span class="lp-stat-label">Average attendance</span>
+                    <strong class="lp-stat-value" data-count="{{ stats.avg_attendance }}" data-decimals="1">{{ '%.1f'|format(stats.avg_attendance) }}<small>%</small></strong>
+                    <span class="lp-stat-note">Calculated across all records</span>
+                </article>
+                <article class="lp-stat-card reveal">
+                    <span class="lp-icon-tile lp-icon-slate"><span class="material-symbols-rounded" aria-hidden="true">account_tree</span></span>
+                    <span class="lp-stat-label">Departments</span>
+                    <strong class="lp-stat-value" data-count="{{ stats.departments }}">{{ stats.departments }}</strong>
+                    <span class="lp-stat-note">MBA-linked MCA to Mechanical</span>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         4. Platform / bento features
+         ============================================================ -->
+    <section class="lp-section lp-overview" id="overview" aria-labelledby="overview-title">
+        <div class="lp-container">
+            <div class="lp-section-head reveal">
+                <span class="lp-eyebrow">One connected workspace</span>
+                <h2 id="overview-title">Built around the questions an academic office asks every day.</h2>
+                <p>From the first attendance warning to the final report export, every view starts from the same live student records.</p>
+            </div>
+
+            <div class="lp-bento">
+                <article class="lp-bento-card lp-bento-wide reveal">
+                    <div class="lp-bento-copy">
+                        <span class="lp-icon-tile"><span class="material-symbols-rounded" aria-hidden="true">insights</span></span>
+                        <h3>Performance intelligence that stays readable</h3>
+                        <p>Track average CGPA, cohort spread and semester movement across every department — without drowning in spreadsheets.</p>
+                        <ul class="lp-check-list">
+                            <li><span class="material-symbols-rounded" aria-hidden="true">check_circle</span> Department &amp; semester comparisons</li>
+                            <li><span class="material-symbols-rounded" aria-hidden="true">check_circle</span> High / average / low performance cohorts</li>
+                            <li><span class="material-symbols-rounded" aria-hidden="true">check_circle</span> Histograms, violin plots and heatmaps</li>
+                        </ul>
+                        <a class="lp-text-link" href="{{ url_for('login') }}">Open analytics <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span></a>
+                    </div>
+                    <div class="lp-bento-visual" aria-hidden="true">
+                        <div class="lp-mini-panel">
+                            <div class="lp-mini-head">
+                                <span>Top departments by CGPA</span>
+                                <span class="lp-mini-dot"></span>
+                            </div>
+                            {% for dept in departments[:5] %}
+                            <div class="lp-mini-row">
+                                <span>{{ dept.department }}</span>
+                                <span class="lp-mini-track"><span style="width: {{ '%.1f'|format(dept.avg_cgpa * 10) }}%"></span></span>
+                                <strong>{{ '%.2f'|format(dept.avg_cgpa) }}</strong>
+                            </div>
+                            {% else %}
+                            <p class="lp-mini-empty">Connect MongoDB to load department performance.</p>
+                            {% endfor %}
+                            <div class="lp-mini-foot"><span class="material-symbols-rounded" aria-hidden="true">update</span> Updated from live records</div>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="lp-bento-card reveal">
+                    <span class="lp-icon-tile lp-icon-gold"><span class="material-symbols-rounded" aria-hidden="true">event_busy</span></span>
+                    <h3>Attendance early-warning</h3>
+                    <p>Spot students below the {{ min_attendance|int }}% attendance rule before missed classes become missed semesters.</p>
+                    <span class="lp-card-stat"><strong>{{ stats.inactive }}</strong> currently inactive</span>
+                </article>
+
+                <article class="lp-bento-card reveal">
+                    <span class="lp-icon-tile lp-icon-navy"><span class="material-symbols-rounded" aria-hidden="true">fact_check</span></span>
+                    <h3>Eligibility clarity</h3>
+                    <p>Apply the {{ pass_cgpa }} CGPA rule consistently to see who is ready for the next semester.</p>
+                    <span class="lp-card-stat"><strong>{{ stats.not_eligible }}</strong> need academic support</span>
+                </article>
+
+                <article class="lp-bento-card reveal">
+                    <span class="lp-icon-tile"><span class="material-symbols-rounded" aria-hidden="true">folder_shared</span></span>
+                    <h3>Complete student records</h3>
+                    <p>Search, filter, add, edit and review full student profiles with validated forms and clear audit feedback.</p>
+                </article>
+
+                <article class="lp-bento-card reveal">
+                    <span class="lp-icon-tile lp-icon-blue"><span class="material-symbols-rounded" aria-hidden="true">database</span></span>
+                    <h3>Data Explorer</h3>
+                    <p>Inspect every stored field, mask contact details until revealed, and review raw MongoDB documents on demand.</p>
+                </article>
+
+                <article class="lp-bento-card reveal">
+                    <span class="lp-icon-tile lp-icon-teal"><span class="material-symbols-rounded" aria-hidden="true">cloud_download</span></span>
+                    <h3>Reports &amp; exports</h3>
+                    <p>Export filtered views to CSV or Excel, with charts and summaries that match exactly what you see on screen.</p>
+                </article>
+
+                <article class="lp-bento-card lp-bento-accent reveal">
+                    <span class="lp-icon-tile lp-icon-white"><span class="material-symbols-rounded" aria-hidden="true">auto_graph</span></span>
+                    <h3>Batch Spark charts</h3>
+                    <p>Generate presentation-ready violin plots, box plots, heatmaps and cohort charts in a single run.</p>
+                    <a class="lp-text-link lp-text-link-light" href="{{ url_for('login', next='/spark-charts') }}">Open Spark charts <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span></a>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         5. Department explorer
+         ============================================================ -->
+    <section class="lp-section lp-departments" id="departments" aria-labelledby="departments-title">
+        <div class="lp-container">
+            <div class="lp-section-head reveal">
+                <span class="lp-eyebrow">Department explorer</span>
+                <h2 id="departments-title">Where performance is strongest — and where to look closer.</h2>
+                <p>Select a department to see its live average CGPA, attendance, eligibility and active student rates.</p>
+            </div>
+
+            {% if departments %}
+            <div class="lp-dept-explorer reveal" data-dept-explorer>
+                <div class="lp-dept-list" role="tablist" aria-label="Departments" aria-orientation="vertical">
+                    {% for dept in departments %}
+                    <button class="lp-dept-row {% if loop.first %}is-active{% endif %}"
+                            type="button" role="tab"
+                            id="dept-tab-{{ loop.index0 }}"
+                            aria-selected="{{ 'true' if loop.first else 'false' }}"
+                            aria-controls="deptPanel"
+                            tabindex="{{ '0' if loop.first else '-1' }}"
+                            data-dept-index="{{ loop.index0 }}">
+                        <span class="lp-dept-rank">{{ '%02d'|format(loop.index) }}</span>
+                        <span class="lp-dept-name">
+                            <strong>{{ dept.department }}</strong>
+                            <small>{{ dept.students }} students · {{ '%.1f'|format(dept.avg_attendance) }}% attendance</small>
+                        </span>
+                        <span class="lp-dept-meter" aria-hidden="true"><span style="width: {{ '%.1f'|format(dept.avg_cgpa * 10) }}%"></span></span>
+                        <span class="lp-dept-score">{{ '%.2f'|format(dept.avg_cgpa) }}<small>CGPA</small></span>
+                    </button>
+                    {% endfor %}
+                </div>
+
+                {% set top = departments[0] %}
+                <div class="lp-dept-panel" id="deptPanel" role="tabpanel" aria-labelledby="dept-tab-0" tabindex="0">
+                    <div class="lp-dept-panel-head">
+                        <div>
+                            <span class="lp-eyebrow" id="deptPanelEyebrow">Department spotlight</span>
+                            <h3 id="deptPanelName">{{ top.department }}</h3>
+                        </div>
+                        <span class="lp-dept-badge" id="deptPanelBadge"><span class="material-symbols-rounded" aria-hidden="true">groups</span> <span id="deptPanelStudents">{{ top.students }}</span> students</span>
+                    </div>
+                    <p class="lp-dept-desc" id="deptPanelDesc">A closer look at how students in this department are performing and attending classes this semester.</p>
+
+                    <div class="lp-dept-metrics">
+                        <div class="lp-dept-metric">
+                            <span class="lp-dept-metric-label">Average CGPA</span>
+                            <strong id="deptMetricCgpa">{{ '%.2f'|format(top.avg_cgpa) }}</strong>
+                            <span class="lp-dept-track"><span id="deptBarCgpa" style="width: {{ '%.1f'|format(top.avg_cgpa * 10) }}%"></span></span>
+                        </div>
+                        <div class="lp-dept-metric">
+                            <span class="lp-dept-metric-label">Average attendance</span>
+                            <strong id="deptMetricAttendance">{{ '%.1f'|format(top.avg_attendance) }}<small>%</small></strong>
+                            <span class="lp-dept-track lp-track-gold"><span id="deptBarAttendance" style="width: {{ '%.1f'|format(top.avg_attendance) }}%"></span></span>
+                        </div>
+                        <div class="lp-dept-metric">
+                            <span class="lp-dept-metric-label">Eligible next semester</span>
+                            <strong id="deptMetricEligible">{{ '%.1f'|format(top.eligible_rate) }}<small>%</small></strong>
+                            <span class="lp-dept-track lp-track-teal"><span id="deptBarEligible" style="width: {{ '%.1f'|format(top.eligible_rate) }}%"></span></span>
+                        </div>
+                        <div class="lp-dept-metric">
+                            <span class="lp-dept-metric-label">Active students</span>
+                            <strong id="deptMetricActive">{{ '%.1f'|format(top.active_rate) }}<small>%</small></strong>
+                            <span class="lp-dept-track lp-track-blue"><span id="deptBarActive" style="width: {{ '%.1f'|format(top.active_rate) }}%"></span></span>
+                        </div>
+                    </div>
+
+                    <div class="lp-dept-panel-foot">
+                        <span class="lp-dept-note" id="deptPanelNote">
+                            <span class="material-symbols-rounded" aria-hidden="true">info</span>
+                            Department aggregates update automatically when student records change.
+                        </span>
+                        <a class="lp-btn lp-btn-primary lp-btn-sm" href="{{ url_for('login') }}">
+                            View students
+                            <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="lp-empty reveal">
+                <span class="material-symbols-rounded" aria-hidden="true">database</span>
+                <h3>No department records yet</h3>
+                <p>Start MongoDB with the launcher, then import the student dataset to explore department performance here.</p>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- ============================================================
+         6. Workflow + real generated chart gallery
+         ============================================================ -->
+    <section class="lp-section lp-pipeline" id="pipeline" aria-labelledby="pipeline-title">
+        <div class="lp-container">
+            <div class="lp-section-head lp-section-head-light reveal">
+                <span class="lp-eyebrow">From record to decision</span>
+                <h2 id="pipeline-title">A short, dependable path from raw records to action.</h2>
+                <p>Every figure on this page comes from the same pipeline behind the workspace — no parallel spreadsheets, no separate sources of truth.</p>
+            </div>
+
+            <ol class="lp-steps">
+                <li class="lp-step reveal">
+                    <span class="lp-step-num">01</span>
+                    <span class="lp-icon-tile lp-icon-glass"><span class="material-symbols-rounded" aria-hidden="true">database</span></span>
+                    <h3>Connect &amp; verify</h3>
+                    <p>Student records live in MongoDB under one collection, validated and indexed so counts always reconcile.</p>
+                </li>
+                <li class="lp-step reveal">
+                    <span class="lp-step-num">02</span>
+                    <span class="lp-icon-tile lp-icon-glass"><span class="material-symbols-rounded" aria-hidden="true">query_stats</span></span>
+                    <h3>Analyse</h3>
+                    <p>Pandas and PySpark compute averages, distributions, cohort mixes and correlations from every record.</p>
+                </li>
+                <li class="lp-step reveal">
+                    <span class="lp-step-num">03</span>
+                    <span class="lp-icon-tile lp-icon-glass"><span class="material-symbols-rounded" aria-hidden="true">share</span></span>
+                    <h3>Act &amp; share</h3>
+                    <p>Review student profiles, export filtered reports and generate batch charts ready for staff discussions.</p>
+                </li>
+            </ol>
+
+            {% if gallery %}
+            <div class="lp-gallery-head reveal">
+                <div>
+                    <span class="lp-eyebrow">Generated from the live dataset</span>
+                    <h3>Real charts, produced by the analytics pipeline.</h3>
+                </div>
+                <span class="lp-chip lp-chip-dark">{{ gallery|length }} chart outputs · click to enlarge</span>
+            </div>
+            <div class="lp-gallery">
+                {% for item in gallery %}
+                <button class="lp-shot reveal" type="button" data-gallery-index="{{ loop.index0 }}" aria-label="Open larger view of {{ item.title }}">
+                    <span class="lp-shot-image">
+                        <img src="{{ item.url }}" alt="{{ item.title }}" loading="lazy" width="1000" height="600">
+                        <span class="lp-shot-zoom material-symbols-rounded" aria-hidden="true">zoom_in</span>
+                    </span>
+                    <span class="lp-shot-copy">
+                        <strong>{{ item.title }}</strong>
+                        <small>{{ item.caption }}</small>
+                    </span>
+                </button>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- ============================================================
+         7. Student support rules & cohorts
+         ============================================================ -->
+    <section class="lp-section lp-support" id="support" aria-labelledby="support-title">
+        <div class="lp-container">
+            <div class="lp-section-head reveal">
+                <span class="lp-eyebrow">Student support</span>
+                <h2 id="support-title">Two simple rules, applied consistently, flag who needs help early.</h2>
+                <p>The workspace turns attendance and CGPA into clear signals so staff can step in before small setbacks grow.</p>
+            </div>
+
+            <div class="lp-support-grid">
+                <article class="lp-rule-card reveal">
+                    <div class="lp-rule-head">
+                        <span class="lp-icon-tile lp-icon-gold"><span class="material-symbols-rounded" aria-hidden="true">event_busy</span></span>
+                        <div>
+                            <span class="lp-rule-kicker">Attendance rule</span>
+                            <h3>Below {{ min_attendance|int }}% becomes <em>Inactive</em></h3>
+                        </div>
+                    </div>
+                    <p>Students under the threshold are automatically shown as inactive in dashboards, profiles and exports.</p>
+                    <div class="lp-rule-count">
+                        <strong>{{ stats.inactive }}</strong>
+                        <span>students currently flagged inactive</span>
+                    </div>
+                    <div class="lp-bands" role="list" aria-label="Attendance bands">
+                        {% for label in attendance_bands['labels'] %}
+                        {% set value = attendance_bands['values'][loop.index0] %}
+                        {% set pct = (value / stats.total * 100) if stats.total else 0 %}
+                        <div class="lp-band lp-band-attendance" role="listitem" data-band-value="{{ value }}">
+                            <div class="lp-band-top"><span>{{ label }}</span><strong>{{ value }}</strong></div>
+                            <div class="lp-band-track"><span style="width: {{ '%.1f'|format(pct) }}%"></span></div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
+
+                <article class="lp-rule-card reveal">
+                    <div class="lp-rule-head">
+                        <span class="lp-icon-tile lp-icon-navy"><span class="material-symbols-rounded" aria-hidden="true">school</span></span>
+                        <div>
+                            <span class="lp-rule-kicker">Eligibility rule</span>
+                            <h3>CGPA under {{ pass_cgpa }} becomes <em>Not Eligible</em></h3>
+                        </div>
+                    </div>
+                    <p>Eligibility for the next semester is derived from CGPA and kept consistent across every view and report.</p>
+                    <div class="lp-rule-count lp-rule-count-navy">
+                        <strong>{{ stats.not_eligible }}</strong>
+                        <span>students need academic support</span>
+                    </div>
+                    <div class="lp-bands" role="list" aria-label="CGPA bands">
+                        {% for label in cgpa_bands['labels'] %}
+                        {% set value = cgpa_bands['values'][loop.index0] %}
+                        {% set pct = (value / stats.total * 100) if stats.total else 0 %}
+                        <div class="lp-band lp-band-cgpa" role="listitem" data-band-value="{{ value }}">
+                            <div class="lp-band-top"><span>{{ label }}</span><strong>{{ value }}</strong></div>
+                            <div class="lp-band-track"><span style="width: {{ '%.1f'|format(pct) }}%"></span></div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
+
+                <article class="lp-cohort-card reveal">
+                    <div class="lp-rule-head">
+                        <span class="lp-icon-tile"><span class="material-symbols-rounded" aria-hidden="true">diversity_3</span></span>
+                        <div>
+                            <span class="lp-rule-kicker">Performance cohorts</span>
+                            <h3>How the {{ stats.total }} students are distributed</h3>
+                        </div>
+                    </div>
+                    <p>Every student is grouped from their CGPA so staff can see the balance between high, average and low performers.</p>
+                    <div class="lp-cohorts">
+                        {% set cohort_colors = ['lp-cohort-high', 'lp-cohort-average', 'lp-cohort-low'] %}
+                        {% for label in cohorts['labels'] %}
+                        {% set value = cohorts['values'][loop.index0] %}
+                        {% set pct = (value / stats.total * 100) if stats.total else 0 %}
+                        <div class="lp-cohort {{ cohort_colors[loop.index0] }}">
+                            <div class="lp-cohort-ring" style="--p: {{ '%.1f'|format(pct) }}">
+                                <span><strong>{{ value }}</strong><small>{{ '%.0f'|format(pct) }}%</small></span>
+                            </div>
+                            <div class="lp-cohort-copy">
+                                <strong>{{ label }} performers</strong>
+                                {% if label == 'High' %}<small>CGPA 8.5 and above</small>
+                                {% elif label == 'Average' %}<small>CGPA 4.0 to under 8.5</small>
+                                {% else %}<small>CGPA below 4.0</small>{% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="lp-cohort-note">
+                        <span class="material-symbols-rounded" aria-hidden="true">lightbulb</span>
+                        Staff can open any student profile to see how that student compares with their department cohort.
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         8. Transparency & data provenance
+         ============================================================ -->
+    <section class="lp-section lp-transparency" id="transparency" aria-labelledby="transparency-title">
+        <div class="lp-container lp-transparency-grid">
+            <div class="lp-transparency-copy reveal">
+                <span class="lp-eyebrow">Transparent by design</span>
+                <h2 id="transparency-title">Know exactly what the data is — and what it is not.</h2>
+                <p>
+                    The roster begins with the college workbook <code>data/students_data.xlsx</code>.
+                    Student ID, name and department are real values from that workbook.
+                    The remaining academic fields are deterministic demonstration values built for this analytics showcase.
+                </p>
+                <div class="lp-provenance">
+                    <div class="lp-provenance-item">
+                        <strong>3</strong>
+                        <span>real fields from the workbook</span>
+                    </div>
+                    <div class="lp-provenance-item">
+                        <strong>9</strong>
+                        <span>clearly documented demo fields</span>
+                    </div>
+                    <div class="lp-provenance-item">
+                        <strong>0</strong>
+                        <span>synthetic records added at runtime</span>
+                    </div>
+                </div>
+                <div class="lp-university-card">
+                    <img src="{{ url_for('static', filename='images/navbar-logo.webp') }}"
+                         alt="Sapthagiri NPS University — Unmatched Excellence, Unlimited Potential"
+                         width="2905" height="712" loading="lazy">
+                    <p>Sapthagiri NPS University · Unmatched excellence, unlimited potential.</p>
+                </div>
+            </div>
+
+            <div class="lp-trust-panel reveal">
+                <div class="lp-trust-item">
+                    <span class="lp-icon-tile lp-icon-navy"><span class="material-symbols-rounded" aria-hidden="true">lock</span></span>
+                    <div>
+                        <h3>Administrative access only</h3>
+                        <p>Dashboards and student records stay behind a single-admin sign-in with CSRF-protected forms and sessions.</p>
+                    </div>
+                </div>
+                <div class="lp-trust-item">
+                    <span class="lp-icon-tile"><span class="material-symbols-rounded" aria-hidden="true">visibility_off</span></span>
+                    <div>
+                        <h3>Contact details stay masked</h3>
+                        <p>Email, phone and address are hidden in the Data Explorer until an administrator explicitly reveals them.</p>
+                    </div>
+                </div>
+                <div class="lp-trust-item">
+                    <span class="lp-icon-tile lp-icon-gold"><span class="material-symbols-rounded" aria-hidden="true">receipt_long</span></span>
+                    <div>
+                        <h3>Every action is logged</h3>
+                        <p>Sign-ins, record changes, exports, errors and browser-side issues are written to rotating files under <code>logs/</code> for quick diagnosis.</p>
+                    </div>
+                </div>
+                <div class="lp-trust-item">
+                    <span class="lp-icon-tile lp-icon-teal"><span class="material-symbols-rounded" aria-hidden="true">filter_alt</span></span>
+                    <div>
+                        <h3>Exports match what you see</h3>
+                        <p>CSV and Excel downloads honour the active filters, and the workbook summary is calculated from those same records.</p>
+                    </div>
+                </div>
+                <div class="lp-trust-note">
+                    <span class="material-symbols-rounded" aria-hidden="true">info</span>
+                    Demonstration values are labelled in the workspace so no one mistakes them for official academic results.
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         9. Feedback
+         ============================================================ -->
+    <section class="lp-feedback" id="feedback" aria-labelledby="feedback-title">
+        <div class="lp-container">
+            <div class="lp-feedback-shell reveal">
+                <div class="lp-feedback-copy">
+                    <span class="lp-eyebrow lp-eyebrow-light">Your voice shapes this workspace</span>
+                    <h2 id="feedback-title">Help us make this overview better.</h2>
+                    <p>One question, ten seconds. Your response is logged for the academic office so this workspace keeps improving.</p>
+
+                    <form class="lp-feedback-form" id="feedbackForm" novalidate>
+                        <fieldset>
+                            <legend>How does this overview feel?</legend>
+                            <div class="lp-rating-options">
+                                <label class="lp-rating-option">
+                                    <input type="radio" name="rating" value="helpful" required>
+                                    <span class="lp-rating-face">
+                                        <span class="material-symbols-rounded" aria-hidden="true">sentiment_very_satisfied</span>
+                                        Helpful
+                                    </span>
+                                </label>
+                                <label class="lp-rating-option">
+                                    <input type="radio" name="rating" value="clear">
+                                    <span class="lp-rating-face">
+                                        <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
+                                        Clear
+                                    </span>
+                                </label>
+                                <label class="lp-rating-option">
+                                    <input type="radio" name="rating" value="confusing">
+                                    <span class="lp-rating-face">
+                                        <span class="material-symbols-rounded" aria-hidden="true">help</span>
+                                        Confusing
+                                    </span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <div class="lp-feedback-field">
+                            <label for="feedbackComment">What would make it clearer? <span>Optional</span></label>
+                            <textarea id="feedbackComment" name="comment" rows="3" maxlength="500" placeholder="Share a quick thought…"></textarea>
+                        </div>
+
+                        <div class="lp-feedback-actions">
+                            <button class="lp-btn lp-btn-gold lp-btn-lg" type="submit" id="feedbackSubmit">
+                                Send feedback
+                                <span class="material-symbols-rounded" aria-hidden="true">send</span>
+                            </button>
+                            <span class="lp-form-status" id="feedbackStatus" role="status" aria-live="polite"></span>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="lp-feedback-side">
+                    <div class="lp-feedback-promise" id="feedbackPromise">
+                        <span class="lp-icon-tile lp-icon-glass"><span class="material-symbols-rounded" aria-hidden="true">menu_book</span></span>
+                        <h3>What happens to your note</h3>
+                        <ul>
+                            <li><span class="material-symbols-rounded" aria-hidden="true">check</span> Stored with the timestamp and page name</li>
+                            <li><span class="material-symbols-rounded" aria-hidden="true">check</span> Written to the application log for review</li>
+                            <li><span class="material-symbols-rounded" aria-hidden="true">check</span> No personal details are required</li>
+                        </ul>
+                    </div>
+
+                    <div class="lp-feedback-thanks" id="feedbackThanks" hidden>
+                        <img src="{{ url_for('static', filename='images/thank-you-feedback.webp') }}"
+                             alt="Thank you for your feedback! Your response has been received."
+                             width="843" height="843">
+                        <h3>Thank you for your feedback!</h3>
+                        <p id="feedbackThanksText">We have received your response and it is being reviewed by the academic office.</p>
+                        <button class="lp-btn lp-btn-ghost-light lp-btn-sm" type="button" id="feedbackAgain">
+                            Send another response
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<!-- ============================================================
+     10. Footer
+     ============================================================ -->
+<footer class="lp-footer" aria-label="Footer">
+    <img class="lp-footer-watermark"
+         src="{{ url_for('static', filename='images/student-bg.png') }}"
+         alt="" aria-hidden="true" width="1024" height="351" loading="lazy">
+    <div class="lp-container">
+        <div class="lp-footer-grid">
+            <div class="lp-footer-brand">
+                <img src="{{ url_for('static', filename='images/footer-logo.webp') }}"
+                     alt="Sapthagiri NPS University"
+                     width="1777" height="435" loading="lazy">
+                <p>Student Performance Analytics for the academic office — performance, attendance and eligibility in one clear view.</p>
+                <div class="lp-footer-cta">
+                    <a class="lp-btn lp-btn-gold lp-btn-sm" href="{{ url_for('login') }}">
+                        Open workspace
+                        <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+                    </a>
+                </div>
+            </div>
+
+            <nav class="lp-footer-col" aria-label="Workspace">
+                <h3>Workspace</h3>
+                <a href="{{ url_for('login', next='/dashboard') }}">Dashboard</a>
+                <a href="{{ url_for('login', next='/analytics') }}">Analytics</a>
+                <a href="{{ url_for('login', next='/students') }}">Students</a>
+                <a href="{{ url_for('login', next='/attendance') }}">Attendance</a>
+            </nav>
+
+            <nav class="lp-footer-col" aria-label="Reporting">
+                <h3>Reporting</h3>
+                <a href="{{ url_for('login', next='/reports') }}">Reports</a>
+                <a href="{{ url_for('login', next='/data') }}">Data Explorer</a>
+                <a href="{{ url_for('login', next='/spark-charts') }}">Spark Charts</a>
+                <a href="{{ url_for('login', next='/settings') }}">Settings</a>
+            </nav>
+
+            <nav class="lp-footer-col" aria-label="On this page">
+                <h3>On this page</h3>
+                <a href="#overview">Platform</a>
+                <a href="#departments">Departments</a>
+                <a href="#support">Student support</a>
+                <a href="#transparency">Data notes</a>
+                <a href="#feedback">Feedback</a>
+            </nav>
+        </div>
+
+        <div class="lp-footer-bottom">
+            <span>© 2026 Sapthagiri NPS University · Student Performance Analytics</span>
+            <span class="lp-footer-tech">Flask · MongoDB · PySpark · Plotly</span>
+            <a class="lp-back-top" href="#top">Back to top <span class="material-symbols-rounded" aria-hidden="true">arrow_upward</span></a>
+        </div>
+    </div>
+</footer>
+
+<!-- Chart lightbox -->
+<div class="lp-lightbox" id="lpLightbox" hidden role="dialog" aria-modal="true" aria-label="Chart gallery">
+    <div class="lp-lightbox-backdrop" data-lightbox-close></div>
+    <div class="lp-lightbox-panel" role="document">
+        <button class="lp-lightbox-close" type="button" data-lightbox-close aria-label="Close gallery">
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+        </button>
+        <button class="lp-lightbox-nav lp-lightbox-prev" type="button" id="lightboxPrev" aria-label="Previous chart">
+            <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
+        </button>
+        <figure class="lp-lightbox-figure">
+            <span class="lp-shot-image lp-lightbox-image">
+                <img id="lightboxImg" alt="">
+            </span>
+            <figcaption>
+                <span class="lp-eyebrow" id="lightboxCount"></span>
+                <h3 id="lightboxTitle"></h3>
+                <p id="lightboxCaption"></p>
+            </figcaption>
+        </figure>
+        <button class="lp-lightbox-nav lp-lightbox-next" type="button" id="lightboxNext" aria-label="Next chart">
+            <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
+        </button>
+    </div>
+</div>
+
+<!-- Data payloads for progressive enhancement -->
+<script id="landing-data" type="application/json">{{ chart_payload|tojson }}</script>
+<script id="departments-data" type="application/json">{{ departments|tojson }}</script>
+<script id="gallery-data" type="application/json">{{ gallery|tojson }}</script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/landing.js') }}"></script>
+</body>
+</html>

@@ -3,12 +3,19 @@
 By default runs every hour. Configure interval with environment variable
 SPARK_SCHEDULE_MINUTES (integer minutes).
 
-Run this as a background process: python spark_scheduler.py
+Run this as a background process from the project root:
+    python scripts/spark_scheduler.py
 """
-import os
-import time
 import logging
+import os
+import sys
+from pathlib import Path
+
 from apscheduler.schedulers.blocking import BlockingScheduler
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from spark_graphs import main as run_spark_graphs
 
@@ -16,7 +23,9 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 INTERVAL_MINUTES = int(os.environ.get('SPARK_SCHEDULE_MINUTES', '60'))
-OUTDIR = os.environ.get('SPARK_OUTPUT_DIR', 'static/images/spark')
+OUTDIR = os.environ.get(
+    'SPARK_OUTPUT_DIR', str(PROJECT_ROOT / 'static' / 'images' / 'spark')
+)
 
 scheduler = BlockingScheduler()
 

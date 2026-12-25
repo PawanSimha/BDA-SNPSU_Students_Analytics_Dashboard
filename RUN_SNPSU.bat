@@ -4,10 +4,10 @@ title SNPSU Analytics Launcher
 cd /d "%~dp0"
 
 set "APP_URL=http://localhost:4000"
-set "MONGO_SERVICE=MongoDB"
-set "MONGO_PORT=27017"
 set "APP_PORT=4000"
 set "PORT=4000"
+set "MONGO_SERVICE=MongoDB"
+set "MONGO_PORT=27017"
 
 echo ==================================================
 echo  SNPSU Student Performance Analytics
@@ -15,55 +15,75 @@ echo ==================================================
 echo.
 
 if not exist "logs" mkdir "logs"
+if not exist ".data\mongodb" mkdir ".data\mongodb"
+
+set "MONGO_READY=0"
+set "MONGOD_EXE="
 
 echo [1/4] Checking MongoDB...
 sc query "%MONGO_SERVICE%" >nul 2>nul
+if errorlevel 1 goto CHECK_MONGOD_BINARY
+
+sc query "%MONGO_SERVICE%" | findstr /i "RUNNING" >nul
 if not errorlevel 1 (
-    sc query "%MONGO_SERVICE%" | findstr /i "RUNNING" >nul
-    if errorlevel 1 (
-        echo Starting MongoDB service...
-        net start "%MONGO_SERVICE%" >nul
-        if errorlevel 1 (
-            echo ERROR: Could not start the MongoDB service.
-            pause
-            exit /b 1
-        )
-    ) else (
-        echo MongoDB service is already running.
-    )
-) else (
-    echo MongoDB service was not found. Looking for mongod.exe...
-    set "MONGOD_EXE="
-    where mongod >nul 2>nul
-    if not errorlevel 1 set "MONGOD_EXE=mongod"
-    if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe"
-    if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe"
-    if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\7.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\7.0\bin\mongod.exe"
-    if not defined MONGOD_EXE (
-        echo ERROR: MongoDB was not found. Install MongoDB or register the MongoDB service.
-        pause
-        exit /b 1
-    )
-    if not exist ".data\mongodb" mkdir ".data\mongodb"
-    echo Starting MongoDB from: !MONGOD_EXE!
-    start "SNPSU MongoDB" /MIN cmd /c ""!MONGOD_EXE!" --dbpath "%CD%\.data\mongodb" --bind_ip 127.0.0.1 --port 27017 --logpath "%CD%\logs\mongod.log" --logappend"
+    echo MongoDB service is already running.
+    set "MONGO_READY=1"
+    goto MONGO_STATUS
 )
 
-echo Waiting for MongoDB on port %MONGO_PORT%...
+echo Starting MongoDB service...
+net start "%MONGO_SERVICE%" >nul 2>nul
+if not errorlevel 1 (
+    echo MongoDB service started.
+    set "MONGO_READY=1"
+    goto MONGO_STATUS
+)
+echo WARNING: Could not start the MongoDB service. Trying a local mongod.exe instead...
+
+:CHECK_MONGOD_BINARY
+if exist ".tools\mongodb\bin\mongod.exe" set "MONGOD_EXE=%CD%\.tools\mongodb\bin\mongod.exe"
+if not defined MONGOD_EXE (
+    where mongod >nul 2>nul
+    if not errorlevel 1 set "MONGOD_EXE=mongod"
+)
+if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe"
+if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe"
+if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe"
+if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\7.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\7.0\bin\mongod.exe"
+if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\6.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\6.0\bin\mongod.exe"
+if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\5.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\5.0\bin\mongod.exe"
+if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\4.4\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\4.4\bin\mongod.exe"
+if not defined MONGOD_EXE goto MONGO_MISSING
+
+echo Starting MongoDB from: !MONGOD_EXE!
+start "SNPSU MongoDB" /MIN cmd /c ""!MONGOD_EXE!" --dbpath "%CD%\.data\mongodb" --bind_ip 127.0.0.1 --port %MONGO_PORT% --logpath "%CD%\logs\mongod.log" --logappend"
+
 set /a TRIES=0
 :WAIT_MONGO
 netstat -ano | findstr ":%MONGO_PORT%" | findstr "LISTENING" >nul
-if not errorlevel 1 goto MONGO_READY
-set /a TRIES+=1
-if !TRIES! GEQ 30 (
-    echo ERROR: MongoDB did not become ready on port %MONGO_PORT%.
-    pause
-    exit /b 1
+if not errorlevel 1 (
+    echo MongoDB is ready.
+    set "MONGO_READY=1"
+    goto MONGO_STATUS
 )
+set /a TRIES+=1
+if !TRIES! GEQ 30 goto MONGO_START_FAILED
 ping -n 2 127.0.0.1 >nul
 goto WAIT_MONGO
-:MONGO_READY
-echo MongoDB is ready.
+
+:MONGO_START_FAILED
+echo WARNING: MongoDB did not become ready on port %MONGO_PORT%. See logs\mongod.log.
+goto MONGO_STATUS
+
+:MONGO_MISSING
+echo WARNING: MongoDB was not found. The app will run in limited mode without database features.
+echo If you want full functionality, install MongoDB or keep a portable copy at .tools\mongodb\bin\mongod.exe.
+
+:MONGO_STATUS
+if "!MONGO_READY!"=="0" (
+    echo.
+    echo WARNING: Continuing without MongoDB. The launcher will still start the web app.
+)
 
 echo.
 echo [2/4] Checking the SNPSU web app...
@@ -116,7 +136,7 @@ start "" "%APP_URL%"
 echo.
 echo [4/4] Done.
 echo Keep the "SNPSU Flask App" window open while using the application.
-echo MongoDB is running as a service and does not need a separate window.
+echo MongoDB runs in its own minimized window or as a service.
 echo.
 pause
 exit /b 0

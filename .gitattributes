@@ -1,0 +1,17 @@
+# Normalize line endings for text files; keep Windows scripts CRLF.
+* text=auto
+*.py text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.bat text eol=crlf
+
+# Binary assets
+*.png binary
+*.webp binary
+*.ico binary
+*.xlsx binary
+*.pdf binary

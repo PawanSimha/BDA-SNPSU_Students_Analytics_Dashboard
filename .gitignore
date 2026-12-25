@@ -4,22 +4,27 @@ __pycache__/
 *.pyc
 *.pyo
 *~
+.pytest_cache/
+.ruff_cache/
 
 # Environment variables
 .env
 
-# Logs
+# Logs (runtime output)
 logs/
 *.log
 
 # Local MongoDB data directory
 .data/
 
-# Generated charts (committed as they are part of the demo)
-# static/images/spark/*.png
-
 # Spark and MongoDB binaries (portable installs)
 .tools/
+
+# Operating system / editor metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
 
 # Packages
 # pip freeze > requirements.txt

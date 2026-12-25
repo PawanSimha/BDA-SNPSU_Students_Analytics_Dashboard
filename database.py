@@ -5,12 +5,15 @@ write the existing ``students`` documents and convert Mongo ``ObjectId`` values
 to strings before they reach Flask templates.
 """
 
+import logging
 import os
 import re
 from datetime import datetime
 
 from pymongo import MongoClient, errors
 import pandas as pd
+
+db_logger = logging.getLogger('snpsu.database')
 
 # MongoDB connection details
 MONGO_URI = os.environ.get('MONGO_URI', 'mongodb://localhost:27017/bigdata')
@@ -52,15 +55,21 @@ def get_collection():
 
 def init_database():
     """Ensure indexes exist and seed the collection only when it is empty."""
+    db_logger.info(
+        'Initializing MongoDB database=%s collection=%s', DB_NAME, COLLECTION_NAME
+    )
     coll = get_collection()
 
     try:
         coll.create_index('student_id', unique=True)
-    except Exception:
+        db_logger.debug('Ensured unique index on students.student_id')
+    except Exception as exc:
         # An existing index is sufficient; startup should not fail here.
-        pass
+        db_logger.debug('Index creation skipped: %s', exc)
 
-    if coll.count_documents({}) == 0:
+    existing = coll.count_documents({})
+    if existing == 0:
+        db_logger.info('Students collection is empty; inserting seed sample records')
         sample_students = [
             {
                 'student_id': 'CS2023001',
@@ -134,6 +143,14 @@ def init_database():
             }
         ]
         coll.insert_many(sample_students)
+        db_logger.info('Seeded %s sample students', len(sample_students))
+    else:
+        db_logger.info('Students collection already has %s documents', existing)
+
+
+def save_feedback(record):
+    """Persist one landing-page feedback entry in its own collection."""
+    return get_client()[DB_NAME]['feedback'].insert_one(dict(record))
 
 
 def _serialize(doc):
