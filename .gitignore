@@ -20,6 +20,10 @@ logs/
 # Spark and MongoDB binaries (portable installs)
 .tools/
 
+# Local coding-agent tooling metadata
+.agents/
+skills-lock.json
+
 # Operating system / editor metadata
 .DS_Store
 Thumbs.db

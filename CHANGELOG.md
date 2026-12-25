@@ -72,6 +72,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Unused compatibility templates `templates/index.html` and `templates/add_student.html`.
 - Stale duplicate generated chart PNGs (only the current `*_fast_20261129_170649.png` set remains).
 - Zero-byte root log placeholders (`flask.log`, `flask_output.log`).
+- Local coding-agent tooling metadata (`.agents/` and `skills-lock.json`) removed from version control and ignored.
 
 ### Verified
 
