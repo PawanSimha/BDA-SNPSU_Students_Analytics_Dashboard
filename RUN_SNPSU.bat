@@ -42,18 +42,18 @@ echo WARNING: Could not start the MongoDB service. Trying a local mongod.exe ins
 
 :CHECK_MONGOD_BINARY
 if exist ".tools\mongodb\bin\mongod.exe" set "MONGOD_EXE=%CD%\.tools\mongodb\bin\mongod.exe"
-if not defined MONGOD_EXE (
+if "!MONGOD_EXE!"=="" if exist ".tools\mongodb\mongod.exe" set "MONGOD_EXE=%CD%\.tools\mongodb\mongod.exe"
+if "!MONGOD_EXE!"=="" (
     where mongod >nul 2>nul
     if not errorlevel 1 set "MONGOD_EXE=mongod"
 )
-if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe"
-if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe"
-if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe"
-if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\7.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\7.0\bin\mongod.exe"
-if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\6.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\6.0\bin\mongod.exe"
-if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\5.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\5.0\bin\mongod.exe"
-if not defined MONGOD_EXE if exist "C:\Program Files\MongoDB\Server\4.4\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\4.4\bin\mongod.exe"
-if not defined MONGOD_EXE goto MONGO_MISSING
+if "!MONGOD_EXE!"=="" if exist "C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\9.0\bin\mongod.exe"
+if "!MONGOD_EXE!"=="" if exist "C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe"
+if "!MONGOD_EXE!"=="" if exist "C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe"
+if "!MONGOD_EXE!"=="" if exist "C:\Program Files\MongoDB\Server\7.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\7.0\bin\mongod.exe"
+if "!MONGOD_EXE!"=="" if exist "C:\Program Files\MongoDB\Server\6.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\6.0\bin\mongod.exe"
+if "!MONGOD_EXE!"=="" if exist "C:\Program Files\MongoDB\Server\5.0\bin\mongod.exe" set "MONGOD_EXE=C:\Program Files\MongoDB\Server\5.0\bin\mongod.exe"
+if "!MONGOD_EXE!"=="" goto MONGO_MISSING
 
 echo Starting MongoDB from: !MONGOD_EXE!
 start "SNPSU MongoDB" /MIN cmd /c ""!MONGOD_EXE!" --dbpath "%CD%\.data\mongodb" --bind_ip 127.0.0.1 --port %MONGO_PORT% --logpath "%CD%\logs\mongod.log" --logappend"
